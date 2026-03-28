@@ -102,6 +102,20 @@ export type EnumerateConditions = {
     ids?: string[];
     metaOnly: boolean;
 };
+import { fetchChunksFromDB, type ChunkFetchDB } from "./fetchChunksFromDB.ts";
+
+/**
+ * Returns a minimal LiveSyncAbstractReplicator-shaped object whose
+ * fetchRemoteChunks delegates to fetchChunksFromDB.
+ * Used by DirectFileManipulator.$$getReplicator.
+ */
+function fetchChunksFromDB_makeReplicator(db: ChunkFetchDB): LiveSyncAbstractReplicator {
+    return {
+        fetchRemoteChunks: (missingChunks: string[], _showResult: boolean) =>
+            fetchChunksFromDB(db, missingChunks) as Promise<false | any[]>,
+    } as unknown as LiveSyncAbstractReplicator;
+}
+
 export class DirectFileManipulator implements LiveSyncLocalDBEnv {
     liveSyncLocalDB: LiveSyncLocalDB;
     managers: LiveSyncManagers;
@@ -219,7 +233,7 @@ export class DirectFileManipulator implements LiveSyncLocalDBEnv {
         throw new Error("Method not implemented.");
     }
     $$getReplicator: () => LiveSyncAbstractReplicator = () => {
-        throw new Error("Method not implemented.");
+        return fetchChunksFromDB_makeReplicator(this.liveSyncLocalDB.localDatabase);
     };
     getSettings(): RemoteDBSettings {
         return this.settings;
