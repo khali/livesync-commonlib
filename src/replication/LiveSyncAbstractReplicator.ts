@@ -74,7 +74,7 @@ export abstract class LiveSyncAbstractReplicator {
             if (hash.length == 0) {
                 throw new Error("PBKDF2 salt (Security Seed) is empty");
             }
-            Logger(`PBKDF2 salt (Security Seed): ${await arrayBufferToBase64Single(hash)}`, LOG_LEVEL_VERBOSE);
+            Logger(`PBKDF2 salt (Security Seed): ${await arrayBufferToBase64Single(hash as Uint8Array<ArrayBuffer>)}`, LOG_LEVEL_VERBOSE);
             return true;
         } catch (ex) {
             const level = showMessage ? LOG_LEVEL_NOTICE : LOG_LEVEL_INFO;

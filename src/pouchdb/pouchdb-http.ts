@@ -5,12 +5,13 @@ import mapreduce from "pouchdb-mapreduce";
 import replication from "pouchdb-replication";
 
 import find from "pouchdb-find";
+// @ts-types="./transform-pouch.d.ts"
 import transform from "transform-pouch";
-//@ts-ignore
+// @ts-types="./pouchdb-merge.d.ts"
 import { findPathToLeaf } from "pouchdb-merge";
-//@ts-ignore
+// @ts-types="./pouchdb-utils.d.ts"
 import { adapterFun } from "pouchdb-utils";
-//@ts-ignore
+// @ts-types="./pouchdb-errors.d.ts"
 import { createError, MISSING_DOC, UNKNOWN_ERROR } from "pouchdb-errors";
 import { mapAllTasksWithConcurrencyLimit, unwrapTaskResult } from "octagonal-wheels/concurrency/task";
 

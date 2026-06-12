@@ -17,14 +17,14 @@ export class ContentSplitterV1 extends ContentSplitterBase {
         options: SplitOptions
     ): Promise<AsyncGenerator<string, void, unknown> | Generator<string, void, unknown>> {
         if (options.useWorker) {
-            return splitPieces2Worker(
+            return (await splitPieces2Worker(
                 options.blob,
                 options.pieceSize,
                 options.plainSplit,
                 options.minimumChunkSize,
                 options.path,
                 options.useSegmenter
-            )();
+            ))();
         } else {
             return (
                 await splitPieces2(

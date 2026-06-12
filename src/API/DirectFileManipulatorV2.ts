@@ -76,6 +76,7 @@ export type DirectFileManipulatorOptions = {
 
 export type ReadyEntry = (NewEntry | PlainEntry) & { data: string[] };
 export type MetaEntry = (NewEntry | PlainEntry) & { children: string[] };
+const CORRUPTED_DOCUMENT_RETRY_DELAYS_MS = [1000, 5000, 15000, 30000];
 
 function isNoteEntry(doc: EntryDoc | false): doc is NewEntry | PlainEntry {
     if (!doc) return false;
@@ -328,6 +329,33 @@ export class DirectFileManipulator implements LiveSyncLocalDBEnv {
         }
         return docX;
     }
+    async getByMetaWithRetry(doc: MetaEntry, context: string): Promise<ReadyEntry> {
+        let lastError: unknown;
+        for (let attempt = 0; attempt <= CORRUPTED_DOCUMENT_RETRY_DELAYS_MS.length; attempt++) {
+            try {
+                return await this.getByMeta(doc);
+            } catch (ex) {
+                lastError = ex;
+                const message = ex instanceof Error ? ex.message : `${ex}`;
+                if (!message.includes("Corrupted document:")) {
+                    throw ex;
+                }
+
+                const delay = CORRUPTED_DOCUMENT_RETRY_DELAYS_MS[attempt];
+                if (delay === undefined) {
+                    break;
+                }
+
+                Logger(
+                    `${context}: ${doc.path} could not be reconstructed yet; retrying in ${delay}ms`,
+                    LEVEL_INFO,
+                    "watch",
+                );
+                await new Promise<void>((resolve) => setTimeout(resolve, delay));
+            }
+        }
+        throw lastError;
+    }
 
     async rawGet<T>(id: DocumentID): Promise<false | T> {
         try {
@@ -416,7 +444,7 @@ export class DirectFileManipulator implements LiveSyncLocalDBEnv {
     async *_enumerate(startKey: string, endKey: string, opt: { metaOnly: boolean }) {
         if (opt.metaOnly) return this.liveSyncLocalDB.findEntries(startKey, endKey, {});
         for await (const f of this.liveSyncLocalDB.findEntries(startKey, endKey, {})) {
-            yield await this.getByMeta(f);
+            yield await this.getByMetaWithRetry(f, "ENUMERATE");
         }
     }
     async *enumerateAllNormalDocs(opt: { metaOnly: boolean }) {
@@ -469,9 +497,9 @@ export class DirectFileManipulator implements LiveSyncLocalDBEnv {
                         return;
                     }
                 }
-                Logger(`WATCH: PROCESSING: ${doc.path}`, LEVEL_VERBOSE, "watch");
-                const docX = await this.getByMeta(doc);
                 try {
+                    Logger(`WATCH: PROCESSING: ${doc.path}`, LEVEL_VERBOSE, "watch");
+                    const docX = await this.getByMetaWithRetry(doc, "WATCH");
                     await callback(docX, change.seq);
                     Logger(`WATCH: PROCESS DONE: ${doc.path}`, LEVEL_INFO, "watch");
                 } catch (ex) {
@@ -536,9 +564,9 @@ export class DirectFileManipulator implements LiveSyncLocalDBEnv {
                             return;
                         }
                     }
-                    Logger(`FOLLOW: PROCESSING: ${doc.path}`, LEVEL_VERBOSE, "watch");
-                    const docX = await this.getByMeta(doc);
                     try {
+                        Logger(`FOLLOW: PROCESSING: ${doc.path}`, LEVEL_VERBOSE, "watch");
+                        const docX = await this.getByMetaWithRetry(doc, "FOLLOW");
                         await callback(docX, change.seq);
                         Logger(`FOLLOW: PROCESS DONE: ${doc.path}`, LEVEL_INFO, "watch");
                     } catch (ex) {

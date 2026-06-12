@@ -21,6 +21,10 @@ export const decrypt = decryptWorker;
 export const encryptHKDF = encryptHKDFWorker;
 export const decryptHKDF = decryptHKDFWorker;
 
+function asArrayBufferBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+    return bytes as Uint8Array<ArrayBuffer>;
+}
+
 const Encrypt_HKDF_Header = "%=";
 const Encrypt_OLD_Header = "%";
 
@@ -99,7 +103,7 @@ async function encryptMetaWithHKDF<T extends AnyEntry>(
         children: isMetaEntry(doc) ? doc.children : undefined,
     };
     const propStr = JSON.stringify(props);
-    const encryptedMeta = await encryptHKDFWorker(propStr, passphrase, pbkdf2Salt);
+    const encryptedMeta = await encryptHKDFWorker(propStr, passphrase, asArrayBufferBytes(pbkdf2Salt));
     return ENCRYPTED_META_PREFIX + encryptedMeta;
 }
 async function decryptMetaWithHKDF(meta: string, passphrase: string, pbkdf2Salt: Uint8Array): Promise<EncryptProps> {
@@ -107,7 +111,7 @@ async function decryptMetaWithHKDF(meta: string, passphrase: string, pbkdf2Salt:
         throw new Error("Meta is not encrypted with HKDF.");
     }
     const encryptedMeta = meta.slice(ENCRYPTED_META_PREFIX.length);
-    const props = await decryptHKDF(encryptedMeta, passphrase, pbkdf2Salt);
+    const props = await decryptHKDF(encryptedMeta, passphrase, asArrayBufferBytes(pbkdf2Salt));
     const parsedProps = JSON.parse(props) as EncryptProps;
     return parsedProps;
 }
@@ -139,7 +143,7 @@ async function incomingEncryptHKDF(
                 }
                 const pbkdf2salt = await getPBKDF2Salt();
                 // re-encrypt with HKDF
-                saveDoc.data = await encryptHKDF(saveDoc.data, passphrase, pbkdf2salt);
+                saveDoc.data = await encryptHKDF(saveDoc.data, passphrase, asArrayBufferBytes(pbkdf2salt));
                 saveDoc.e_ = true; // mark as encrypted
             }
             if (encryptionVersion === EncryptionVersions.HKDF) {
@@ -147,7 +151,7 @@ async function incomingEncryptHKDF(
             } else if (encryptionVersion === EncryptionVersions.UNENCRYPTED) {
                 // not encrypted, encrypt with HKDF
                 const pbkdf2salt = await getPBKDF2Salt();
-                saveDoc.data = await encryptHKDF(saveDoc.data, passphrase, pbkdf2salt);
+                saveDoc.data = await encryptHKDF(saveDoc.data, passphrase, asArrayBufferBytes(pbkdf2salt));
                 saveDoc.e_ = true; // mark as encrypted
             }
         } catch (ex) {
@@ -164,7 +168,7 @@ async function incomingEncryptHKDF(
         try {
             saveDoc.eden = {
                 [EDEN_ENCRYPTED_KEY_HKDF]: {
-                    data: await encryptHKDF(JSON.stringify(saveDoc.eden), passphrase, pbkdf2salt),
+                    data: await encryptHKDF(JSON.stringify(saveDoc.eden), passphrase, asArrayBufferBytes(pbkdf2salt)),
                     epoch: 999999,
                 },
             };
@@ -216,7 +220,7 @@ async function outgoingDecryptHKDF(
             const encryptionVersion = getEncryptionVersion(loadDoc);
             if (encryptionVersion === EncryptionVersions.HKDF) {
                 const pbkdf2salt = await getPBKDF2Salt();
-                loadDoc.data = await decryptHKDF(loadDoc.data, passphrase, pbkdf2salt);
+                loadDoc.data = await decryptHKDF(loadDoc.data, passphrase, asArrayBufferBytes(pbkdf2salt));
                 delete loadDoc.e_;
             } else if (encryptionVersion === EncryptionVersions.ENCRYPTED) {
                 const decryptedData = await tryDecryptV1AsFallback(loadDoc.data, passphrase, useDynamicIterationCount);
@@ -292,7 +296,7 @@ async function outgoingDecryptHKDF(
             const decryptedEdenData = await decryptHKDF(
                 loadDoc.eden[EDEN_ENCRYPTED_KEY_HKDF].data,
                 passphrase,
-                pbkdf2salt
+                asArrayBufferBytes(pbkdf2salt)
             );
             readEden = {
                 ...readEden,
